@@ -36,4 +36,86 @@ def upload(client, filename, content, scope="admin", content_type="application/o
                        files={"file": (filename, content, content_type)})
 
 
-def grant_reader_access"
+def grant_reader_access(client, dataset_id):
+    response = client.put(
+        "/admin/keys/reader/datasets",
+        headers=auth("admin"),
+        json={"dataset_ids": [dataset_id]},
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_authentication_and_scopes(client):
+    assert client.get("/datasets").status_code == 401
+    assert client.post("/upload", headers=auth("read")).status_code == 403
+    assert client.get("/datasets", headers=auth("read")).status_code == 200
+
+
+def test_csv_is_ingested_without_fixed_column_names(client):
+    response = upload(client, "customers.csv", b"customer,amount\nAlice,12\nBob,19\n")
+    assert response.status_code == 201, response.text
+    dataset_id = response.json()["dataset"]["id"]
+    grant_reader_access(client, dataset_id)
+    result = client.get(f"/datasets/{dataset_id}/records", headers=auth("read"))
+    assert result.status_code == 200
+    assert result.json()["data"][0] == {"customer": "Alice", "amount": 12}
+
+
+def test_json_nested_objects_are_preserved(client):
+    payload = json.dumps([{"person": {"name": "Ada"}, "tags": ["a", "b"]}]).encode()
+    response = upload(client, "records.json", payload)
+    assert response.status_code == 201, response.text
+    dataset_id = response.json()["dataset"]["id"]
+    grant_reader_access(client, dataset_id)
+    rows = client.get(f"/datasets/{dataset_id}/records", headers=auth("read")).json()["data"]
+    assert rows == [{"person": {"name": "Ada"}, "tags": ["a", "b"]}]
+
+
+def test_xlsx_preserves_multiple_sheets(client):
+    data = io.BytesIO()
+    with pd.ExcelWriter(data, engine="openpyxl") as writer:
+        pd.DataFrame([{"code": "X1", "label": "one"}]).to_excel(writer, sheet_name="Alpha", index=False)
+        pd.DataFrame([{"other": 2}]).to_excel(writer, sheet_name="Beta", index=False)
+    response = upload(client, "book.xlsx", data.getvalue())
+    assert response.status_code == 201, response.text
+    dataset_id = response.json()["dataset"]["id"]
+    grant_reader_access(client, dataset_id)
+    tables = client.get(f"/datasets/{dataset_id}/tables", headers=auth("read")).json()
+    assert set(tables) == {"Alpha", "Beta"}
+    beta = client.get(f"/datasets/{dataset_id}/records?table=Beta", headers=auth("read")).json()
+    assert beta["data"] == [{"other": 2}]
+
+
+def test_text_document_extraction(client):
+    response = upload(client, "notes.md", b"# Hello\\nUniversal ingestion.", content_type="text/markdown")
+    assert response.status_code == 201, response.text
+    dataset_id = response.json()["dataset"]["id"]
+    grant_reader_access(client, dataset_id)
+    extracted = client.get(f"/datasets/{dataset_id}/text", headers=auth("read")).json()
+    assert "Universal ingestion" in extracted["text"]
+
+
+def test_unsupported_extension_rejected(client):
+    response = upload(client, "binary.exe", b"not executable")
+    assert response.status_code == 415
+
+
+def test_dataset_deletion_requires_admin(client):
+    response = upload(client, "sample.json", b'{"a":1}')
+    dataset_id = response.json()["dataset"]["id"]
+    assert client.delete(f"/datasets/{dataset_id}", headers=auth("read")).status_code == 403
+    assert client.delete(f"/datasets/{dataset_id}", headers=auth()).status_code == 204
+    assert client.get(f"/datasets/{dataset_id}", headers=auth("read")).status_code == 404
+
+
+def test_docs_are_protected(client):
+    assert client.get("/docs").status_code == 401
+    assert client.get("/docs", headers=auth("read")).status_code == 200
+    assert client.get("/openapi.json", headers=auth("read")).json()["components"]["securitySchemes"]["ApiKeyAuth"]["name"] == "X-API-Key"
+
+
+def test_invalid_json_does_not_create_dataset(client):
+    before = client.get("/datasets", headers=auth("read")).json()["count"]
+    response = upload(client, "broken.json", b"{bad json")
+    assert response.status_code == 422
+    assert client.get("/datasets", headers=auth("read")).json()["count"] == before
