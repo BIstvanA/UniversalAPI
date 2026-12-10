@@ -62,11 +62,11 @@ def test_csv_is_ingested_without_fixed_column_names(client):
 
 
 def test_uploading_same_filename_overwrites_existing_dataset(client):
-    first = upload(client, "customers.csv", b"name,amount\\nAlice,10\\n", content_type="text/csv")
+    first = upload(client, "customers.csv", b"name,amount\nAlice,10\n", content_type="text/csv")
     assert first.status_code == 201, first.text
     original_id = first.json()["dataset"]["id"]
 
-    second = upload(client, "customers.csv", b"name,amount\\nBob,25\\nCara,30\\n", content_type="text/csv")
+    second = upload(client, "customers.csv", b"name,amount\nBob,25\nCara,30\n", content_type="text/csv")
     assert second.status_code == 201, second.text
     assert second.json()["dataset"]["id"] == original_id
 
@@ -118,7 +118,7 @@ def test_xlsx_preserves_multiple_sheets(client):
 
 
 def test_text_document_extraction(client):
-    response = upload(client, "notes.md", b"# Hello\\nUniversal ingestion.", content_type="text/markdown")
+    response = upload(client, "notes.md", b"# Hello\nUniversal ingestion.", content_type="text/markdown")
     assert response.status_code == 201, response.text
     dataset_id = response.json()["dataset"]["id"]
     grant_reader_access(client, dataset_id)
