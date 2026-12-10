@@ -318,45 +318,73 @@ def save_catalog() -> None:
 
 
 def store_dataset(source: Path, original_name: str, content_type: str | None = None) -> dict[str, Any]:
-    dataset_id = uuid.uuid4().hex
-    ext = Path(original_name).suffix.casefold()
+    """Create or replace a dataset by case-insensitive uploaded basename."""
+    filename = Path(original_name).name
+    ext = Path(filename).suffix.casefold()
     safe_ext = ext if ext in SUPPORTED_EXTENSIONS else ".bin"
-    original_path = ORIGINALS_DIR / f"{dataset_id}{safe_ext}"
-    processed_path = PROCESSED_DIR / f"{dataset_id}.json"
     ORIGINALS_DIR.mkdir(parents=True, exist_ok=True)
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    shutil_copy(source, original_path)
-    try:
-        parsed = inspect_file(original_path, original_name)
-        processed = json.dumps(parsed, ensure_ascii=False, indent=2, allow_nan=False, default=json_default)
-        atomic_write(processed_path, processed)
-        tables = parsed["tables"]
-        record_count = sum(len(rows) for rows in tables.values())
-        entry = {
-            "id": dataset_id,
-            "filename": Path(original_name).name,
-            "format": ext.lstrip("."),
-            "kind": parsed["kind"],
-            "status": "processed",
-            "content_type": content_type,
-            "size_bytes": original_path.stat().st_size,
-            "uploaded_at": datetime.now().astimezone().isoformat(),
-            "record_count": record_count,
-            "table_names": list(tables.keys()),
-            "text_characters": len(parsed["text"] or ""),
-            "metadata": parsed["metadata"],
-            "processed_file": processed_path.name,
-        }
-    except Exception:
-        with suppress(FileNotFoundError):
-            original_path.unlink()
-        with suppress(FileNotFoundError):
-            processed_path.unlink()
-        raise
+
     with catalog_lock:
-        catalog[dataset_id] = entry
-        save_catalog()
-    return entry
+        existing_id = next(
+            (dataset_id for dataset_id, item in catalog.items()
+             if str(item.get("filename", "")).casefold() == filename.casefold()),
+            None,
+        )
+        dataset_id = existing_id or uuid.uuid4().hex
+        original_path = ORIGINALS_DIR / f"{dataset_id}{safe_ext}"
+        processed_path = PROCESSED_DIR / f"{dataset_id}.json"
+        staged_original = ORIGINALS_DIR / f".{dataset_id}.{uuid.uuid4().hex}.tmp"
+        staged_processed = PROCESSED_DIR / f".{dataset_id}.{uuid.uuid4().hex}.tmp"
+        old_entry = catalog.get(dataset_id)
+
+        try:
+            shutil_copy(source, staged_original)
+            parsed = inspect_file(staged_original, filename)
+            processed = json.dumps(parsed, ensure_ascii=False, indent=2, allow_nan=False, default=json_default)
+            atomic_write(staged_processed, processed)
+            tables = parsed["tables"]
+            entry = {
+                "id": dataset_id,
+                "filename": filename,
+                "format": ext.lstrip("."),
+                "kind": parsed["kind"],
+                "status": "processed",
+                "content_type": content_type,
+                "size_bytes": staged_original.stat().st_size,
+                "uploaded_at": datetime.now().astimezone().isoformat(),
+                "record_count": sum(len(rows) for rows in tables.values()),
+                "table_names": list(tables.keys()),
+                "text_characters": len(parsed["text"] or ""),
+                "metadata": parsed["metadata"],
+                "processed_file": processed_path.name,
+            }
+
+            # Parsing completes before the live files are replaced.
+            os.replace(staged_original, original_path)
+            os.replace(staged_processed, processed_path)
+            catalog[dataset_id] = entry
+            try:
+                save_catalog()
+            except Exception:
+                if old_entry is None:
+                    catalog.pop(dataset_id, None)
+                else:
+                    catalog[dataset_id] = old_entry
+                raise
+
+            # Clean up an old original if the replacement changed extension.
+            if old_entry:
+                old_ext = str(old_entry.get("format", "")).casefold()
+                if old_ext and old_ext != ext.lstrip("."):
+                    with suppress(FileNotFoundError):
+                        (ORIGINALS_DIR / f"{dataset_id}.{old_ext}").unlink()
+            return entry
+        finally:
+            with suppress(FileNotFoundError):
+                staged_original.unlink()
+            with suppress(FileNotFoundError):
+                staged_processed.unlink()
 
 
 def shutil_copy(source: Path, destination: Path) -> None:
