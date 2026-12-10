@@ -1,0 +1,45 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*secret*
+*credential*
+api_keys.json
+api_keys_backup.json
+Actual_keys.txt
+
+# Runtime data (may contain uploaded/private files)
+storage/*
+!storage/.gitkeep
+incoming/*
+!incoming/.gitkeep
+!incoming/.ingested/
+incoming/.ingested/*
+!incoming/.ingested/.gitkeep
+keys/*
+!keys/.gitkeep
+!keys/.gitignore
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build/package output
+build/
+dist/
+*.egg-info/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

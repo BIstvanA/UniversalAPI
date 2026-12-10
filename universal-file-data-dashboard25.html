@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="stylesheet" href="universal-file-data-dashboard25-modules/dashboard25.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <title>Universal File Data API — Control Center</title>
+
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">F</div>
+        <div>
+          <div class="eyebrow">Universal File Data API</div>
+          <h1>Control Center</h1>
+        </div>
+      </div>
+      <div class="header-tag">DATA CONSOLE&nbsp; / &nbsp;SECURE ACCESS</div>
+    </header>
+    <p class="intro">Browse datasets, match filenames to IDs, query records and documents, and manage source files.</p>
+
+    <section class="grid" aria-label="API management tools">
+      <article class="card wide" id="key-management-card">
+        <div class="card-head">
+          <div class="icon" aria-hidden="true">⌑</div>
+          <div><h2>API key management</h2><p class="desc">Create, view, copy, and permanently delete API keys. Requires an admin key in the API connection section.</p></div>
+        </div>
+        <div class="tools">
+          <label class="field"><span>Key name</span><input id="new-key-name" type="text" maxlength="100" placeholder="Owner or Analytics Client"></label>
+          <label class="field"><span>Access scope</span><select id="new-key-scope"><option value="read">Read only</option><option value="admin">Admin</option></select></label>
+          <label class="field" id="new-key-datasets-field"><span>Datasets available to this read key</span><div id="new-key-datasets" class="dataset-picker" aria-describedby="new-key-datasets-help"></div></label>
+          <button class="btn" type="button" data-action="create-key">Create API key</button>
+          <button class="btn secondary" type="button" data-action="refresh-keys">Refresh key list</button>
+        </div>
+        <p class="hint" id="new-key-datasets-help">Available datasets load automatically from the API. Search by filename or ID and check the datasets this read key can access. An unassigned read key can access no datasets; admin keys can access all. Actual keys are kept in a protected <code>api_keys_backup.json</code> file outside the dashboard’s static web folder.</p>
+        <p class="muted" id="key-management-state" role="status">Connect with an admin key, then refresh the list.</p>
+        <div class="scroll"><table class="key-table"><thead><tr><th>Name</th><th>Key ID</th><th>Actual API key</th><th>Scope</th><th>Dataset access</th><th>Created</th><th>Status</th><th>Action</th></tr></thead><tbody id="managed-keys-body"></tbody></table></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div class="icon" aria-hidden="true">⌁</div>
+          <div><h2>API connection</h2><p class="desc">Configure your endpoint and verify access.</p></div>
+        </div>
+        <label class="field" for="api-url"><span>API address</span>
+          <input type="url" id="api-url" value="http://127.0.0.1:8000" placeholder="http://127.0.0.1:8000" autocomplete="url">
+        </label>
+        <label class="field" for="api-key"><span>Read or admin API key</span>
+          <input type="password" id="api-key" placeholder="Enter your API key" autocomplete="off">
+        </label>
+        <div class="connection-actions">
+        <button class="btn secondary" type="button" id="check-button" data-action="check-api">↗ &nbsp; Check API</button>
+          <button class="btn" type="button" data-action="save-connection">Save connection</button>
+        </div>
+        <p class="hint connection-note">Saved credentials persist in this browser's local storage. Use only on a trusted device.</p>
+      </article>
+
+      <article class="card wide"><h2>Dataset catalog</h2><p class="muted" id="catalog-state" role="status">Connect with an API key and refresh the live catalog to see datasets available to that key.</p><div class="tools"><label class="field"><span>Find filename or ID</span><input id="catalog-search" type="text" placeholder="Search catalog"></label><button class="btn secondary" data-action="refresh-catalog">Refresh live catalog</button></div><div class="scroll"><table><thead><tr><th>Filename</th><th>Dataset ID</th><th>Type</th><th>Rows</th><th>Action</th></tr></thead><tbody id="catalog-body"></tbody></table></div></article>
+<article class="card wide"><h2>Dataset query explorer</h2><p class="muted">Select a dataset, inspect its sheets, and retrieve all records or document text. Search below filters the returned results.</p><label class="field"><span>Dataset (filename / ID)</span><select id="query-id"></select></label><div class="tools"><button class="btn secondary" data-action="inspect-dataset">Inspect metadata / sheets</button><button class="btn secondary" data-action="download-original">Download original</button><button class="btn secondary" data-action="info" data-path="/formats">Supported formats</button><button class="btn secondary" data-action="info" data-path="/admin/status">Admin status</button></div><div class="tools"><label class="field"><span>Table / worksheet (if needed)</span><select id="query-table"></select></label></div><p class="muted" id="schema"></p><div class="tools"><button class="btn" data-action="run-query">Run query</button><button class="btn secondary" data-action="export-results">Export visible JSON</button></div><p class="muted"><code id="request-path"></code></p><label class="field"><span>Search returned results</span><input type="text" id="row-search" placeholder="Search any column or document text"></label><p id="result-state" role="status" class="muted">No query executed.</p><div id="results" class="scroll"></div></article><article class="card upload">
+        <div class="card-head">
+          <div class="icon" aria-hidden="true">⇧</div>
+          <div><h2>Upload a file</h2><p class="desc">Send a file to your connected data API.</p></div>
+        </div>
+        <label class="field" for="f"><span>Choose source file</span>
+          <input type="file" id="f">
+        </label>
+        <p class="hint">The selected file is sent as multipart form data.</p>
+        <button class="btn" type="button" id="upload-button" data-action="upload">↑ &nbsp; Upload file</button>
+      </article>
+
+      <article class="card delete">
+        <div class="card-head">
+          <div class="icon" aria-hidden="true">⌫</div>
+          <div><h2>Delete dataset</h2><p class="desc">Permanently remove a dataset and its stored original file.</p></div>
+        </div>
+        <label class="field" for="dataset-id"><span>Dataset ID</span>
+          <input type="text" id="dataset-id" placeholder="Enter dataset ID" autocomplete="off">
+        </label>
+        <button class="btn danger" type="button" id="delete-button" data-action="delete-dataset">× &nbsp; Delete dataset</button>
+      </article>
+
+      <article class="card console wide" aria-label="Activity output">
+        <div class="console-top">
+          <div class="console-title"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span> ACTIVITY CONSOLE</div>
+          <span class="console-state" id="console-state">READY</span>
+        </div>
+        <pre id="out" aria-live="polite" aria-atomic="true" data-kind="neutral">Welcome to the Universal File Data API control center.
+Enter your API key, then check the connection to get started.</pre>
+        <div class="console-foot">Responses from your API will appear here.</div>
+      </article>
+    </section>
+    <footer><span>UNIVERSAL FILE DATA API</span><span>Keep the module folder beside this HTML and serve it over HTTP (for example, localhost:5500). API defaults to port 8000.</span></footer>
+  </main>
+  <script type="module" src="universal-file-data-dashboard25-modules/js/app.js"></script>
+</body>
+</html>
