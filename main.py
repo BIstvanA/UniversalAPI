@@ -326,10 +326,15 @@ def store_dataset(source: Path, original_name: str, content_type: str | None = N
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
     with catalog_lock:
-        existing_id = next(
-            (dataset_id for dataset_id, item in catalog.items()
-             if str(item.get("filename", "")).casefold() == filename.casefold()),
-            None,
+        matching_datasets = [
+            (dataset_id, item) for dataset_id, item in catalog.items()
+            if str(item.get("filename", "")).casefold() == filename.casefold()
+        ]
+        # Prefer the newest matching catalog entry if older duplicate uploads
+        # already exist, matching the catalog's visible newest-first ordering.
+        existing_id = (
+            max(matching_datasets, key=lambda match: str(match[1].get("uploaded_at", "")))[0]
+            if matching_datasets else None
         )
         dataset_id = existing_id or uuid.uuid4().hex
         original_path = ORIGINALS_DIR / f"{dataset_id}{safe_ext}"
