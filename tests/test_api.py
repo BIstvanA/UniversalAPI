@@ -61,6 +61,37 @@ def test_csv_is_ingested_without_fixed_column_names(client):
     assert result.json()["data"][0] == {"customer": "Alice", "amount": 12}
 
 
+def test_uploading_same_filename_overwrites_existing_dataset(client):
+    first = upload(client, "customers.csv", b"name,amount\\nAlice,10\\n", content_type="text/csv")
+    assert first.status_code == 201, first.text
+    original_id = first.json()["dataset"]["id"]
+
+    second = upload(client, "customers.csv", b"name,amount\\nBob,25\\nCara,30\\n", content_type="text/csv")
+    assert second.status_code == 201, second.text
+    assert second.json()["dataset"]["id"] == original_id
+
+    catalog = client.get("/datasets", headers=auth()).json()
+    matches = [item for item in catalog["data"] if item["filename"] == "customers.csv"]
+    assert len(matches) == 1
+    assert matches[0]["id"] == original_id
+    assert matches[0]["record_count"] == 2
+
+    records = client.get(f"/datasets/{original_id}/records", headers=auth()).json()["data"]
+    assert records == [{"name": "Bob", "amount": 25}, {"name": "Cara", "amount": 30}]
+
+
+def test_invalid_same_filename_replacement_keeps_existing_dataset(client):
+    first = upload(client, "stable.json", b'{"value":"original"}')
+    assert first.status_code == 201, first.text
+    dataset_id = first.json()["dataset"]["id"]
+
+    second = upload(client, "stable.json", b"{invalid json")
+    assert second.status_code == 422
+
+    records = client.get(f"/datasets/{dataset_id}/records", headers=auth()).json()["data"]
+    assert records == [{"value": "original"}]
+
+
 def test_json_nested_objects_are_preserved(client):
     payload = json.dumps([{"person": {"name": "Ada"}, "tags": ["a", "b"]}]).encode()
     response = upload(client, "records.json", payload)
